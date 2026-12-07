@@ -1,0 +1,17 @@
+# Gradle
+.gradle/
+build/
+run/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 本地第三方依赖 jar（不随仓库分发，获取方式见 libs/README.md）
+libs/*.jar
+!libs/README.md
+
+# OS
+.DS_Store
+Thumbs.db

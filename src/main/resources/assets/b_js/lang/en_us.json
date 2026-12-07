@@ -1,0 +1,7 @@
+{
+  "announcement.star.role.suika": "Ibuki Suika",
+  "announcement.star.goals.suika": "Watermelon!",
+  "info.screen.roleid.suika": "Killer camp.\nYou will not receive short/tall/gnome modifiers.\nDrinking beverages gives 5s nausea.\nYou have a stamina bar with 100x civilian stamina.\n- Oni Sign \"Missing Power\" (Grow): larger body, slower speed, sprint-charge knocks players back (2s cooldown), immune to handcuffs, controlled players hit by the charge die instantly (including killers). Kill cooldown 30s.\nWarning: growing may get you stuck in blocks. Body becomes 2x.\n- Shrink: become small for 10s with Speed I. Drinking while small grants Speed II for 10s and extends the duration.",
+  "info.screen.roleid.suika.simple": "Killer camp.\nYou will not receive body-size modifiers.\nDrinking beverages gives 5s nausea.\n100x civilian stamina.\n- Oni Sign \"Missing Power\" (Grow): slower but sprint-charge knocks players back, immune to handcuffs, controlled players hit die instantly. Kill cooldown 30s.\n- Shrink: 10s small + Speed I; drinking grants Speed II and extends.",
+  "star.story.role.suika": "Related doujin music recommendations:\n- Sound CYCLONE - Magical SUIKEN☆Suika-chan no Theme\n- emaru&Halozy - Shiroi Chizu\n- Himeshima Aomi & Shoujo Fractal - Tadashisa no Nai Basho\n- Yonder Voice - Hanatsukiyo\n- Meramipop - Sougetsu\n- Ayo - Hangover\nBeat Mario & Ayaponzu* & Ayo - Sake Oni☆RaiRai!!!\n- Stack & Akatsuki Records - Suisei Mu Shi -Hedonism-"
+}

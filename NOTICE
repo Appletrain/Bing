@@ -1,0 +1,19 @@
+Bing — StarRailExpress role extension
+=====================================
+
+This project is a derivative work of **StarRailExpress** (which also bundles the
+Noellesroles / Harpymodloader / StupidExpress components), licensed under the
+GNU General Public License v3.0.
+
+Parts of this project are based on the original **Ibuki Suika** role
+(`THSuikaRole`) and related code/text from StarRailExpress, including:
+
+- role behaviour structure (size modifiers, sprint charge, drink handling)
+- shop entry layout (gourd / pill / watermelon / cooldown placeholder items)
+- localized role text and story text (`zh_cn.json`, `en_us.json`)
+
+Upstream project: StarRailExpress by the Catmoon Train Team.
+
+This project is licensed under **GPL-3.0-only**; see the LICENSE file.
+Third-party dependency JARs are NOT included in this repository
+(see `libs/README.md` for how to obtain them).

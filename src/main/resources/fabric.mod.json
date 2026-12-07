@@ -1,0 +1,27 @@
+{
+    "schemaVersion": 1,
+    "id": "${mod_id}",
+    "version": "${version}",
+    "name": "${mod_name}",
+    "description": "Bing-1.0.1 —— StarRailExpress 角色扩展包（伊吹萃香 独立实现）",
+    "authors": ["qihai"],
+    "contact": {},
+    "license": "GPL-3.0-only",
+    "environment": "*",
+    "entrypoints": {
+        "main": [
+            "com.bjs.rolepack.RolePackMod"
+        ],
+        "client": [
+            "com.bjs.rolepack.RolePackClient"
+        ]
+    },
+    "depends": {
+        "fabricloader": ">=0.16.9",
+        "minecraft": "~1.21.1",
+        "java": ">=21",
+        "fabric-api": "*",
+        "habitrain_core": ">=2.0.11",
+        "starrailexpress": "*"
+    }
+}

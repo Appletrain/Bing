@@ -1,0 +1,67 @@
+plugins {
+    id "fabric-loom" version "${fabric_loom_version}"
+    id "maven-publish"
+}
+
+version = project.mod_version
+group = project.mod_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven {
+        name = "Fabric"
+        url = "https://maven.fabricmc.net/"
+    }
+    mavenCentral()
+    flatDir { dirs "libs" }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // 使用 Mojmap 映射：官方 v2 文档与依赖 mod 均基于 Mojmap 名
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // ---- 本地依赖（统一放在工程 libs/，避免中文路径编码问题）----
+    // StarRailExpress 5.0.0（新底层；旧 4.3.0 保留在 libs 里可回滚）
+    modImplementation files("libs/star_rail_express-5.0.0.jar")
+    // HabiTrain Core 2.0.39（角色扩展 v2 API）
+    modImplementation files("libs/habitrain_core-2.0.39.jar")
+    // Wathe 1.3.2（SRE 底层框架）
+    modImplementation files("libs/wathe-1.3.2.jar")
+
+    // Cardinal Components：聚合器 jar 不含类，必须用拆分模块
+    modImplementation files("libs/cardinal-components-base-6.1.3.jar")
+    modImplementation files("libs/cardinal-components-entity-6.1.3.jar")
+    modImplementation files("libs/cardinal-components-world-6.1.3.jar")
+    modImplementation files("libs/cardinal-components-scoreboard-6.1.3.jar")
+    modImplementation files("libs/cardinal-components-block-6.1.3.jar")
+    modImplementation files("libs/cardinal-components-chunk-6.1.3.jar")
+    modImplementation files("libs/cardinal-components-item-6.1.3.jar")
+    modImplementation files("libs/cardinal-components-level-6.1.3.jar")
+}
+
+processResources {
+    inputs.property "version", project.version
+    inputs.property "mod_id", project.mod_id
+    inputs.property "mod_name", project.mod_name
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version, "mod_id": project.mod_id, "mod_name": project.mod_name
+    }
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+    it.options.encoding = "UTF-8"
+}
