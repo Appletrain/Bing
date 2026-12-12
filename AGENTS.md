@@ -8,7 +8,7 @@
 
 - **仓库**：`https://github.com/Appletrain/Bing`（public，`main` 单分支）
 - **工作区位置**：`appletrain-workspace/mods/bing`（L4，依赖 `star-rail-express` + `habitrain-core`）
-- **mod id**：`b_js`；**版本**：`1.0.1`（`gradle.properties` 的 `mod_version`，**由人工确认后再改**）
+- **mod id**：`b_js`；**版本**：`1.0.2`（`gradle.properties` 的 `mod_version`，**由人工确认后再改**）
 - **主类**：`com.bjs.rolepack.RolePackMod`（main）/ `RolePackClient`（client）
 - **许可证**：`GPL-3.0-only`（StarRailExpress 衍生作品，见 `LICENSE` / `NOTICE`）
 

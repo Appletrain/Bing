@@ -3,7 +3,7 @@
     "id": "${mod_id}",
     "version": "${version}",
     "name": "${mod_name}",
-    "description": "Bing-1.0.1 —— StarRailExpress 角色扩展包（伊吹萃香 独立实现）",
+    "description": "Bing-1.0.2 —— StarRailExpress 角色扩展包（伊吹萃香 独立实现）",
     "authors": ["qihai"],
     "contact": {},
     "license": "GPL-3.0-only",

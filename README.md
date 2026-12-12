@@ -3,10 +3,10 @@
 一个面向 **StarRailExpress**（SRE）的独立角色扩展模组：在 SRE 原版框架上，用**完全独立的实现**
 提供东方 Project 角色「**伊吹萃香**」（`b_js:suika`）。
 
-- 版本：**1.0.1**
+- 版本：**1.0.2**
 - Minecraft：**1.21.1**（Fabric，Java 21，Mojmap）
 - 底层兼容：**StarRailExpress 5.0.0**（同时兼容 4.3.0；本模组只使用两版共有的 SRE API）
-- 产物：`Bing-1.0.1.jar`（约 16 KB）
+- 产物：`Bing-1.0.2.jar`（约 28 KB）
 
 ## 角色
 
@@ -42,7 +42,7 @@
 gradlew.bat clean build --no-daemon
 ```
 
-- 产物：`build\libs\Bing-1.0.1.jar`；`assemble` 会同时复制到工作区顶层 `dist/`。
+- 产物：`build\libs\Bing-1.0.2.jar`；`assemble` 会同时复制到工作区顶层 `dist/`。
 - 在工作区中可执行 `publishToMavenLocal`，供下游模组通过 Maven 消费。
 - 本仓库已作为 `appletrain-workspace` 的 L4 模组接入（`workspace.manifest.json` 中 `bing` 为 `active`）。
 
