@@ -36,13 +36,15 @@
 
 ## 构建
 
-本仓库**不含第三方依赖 JAR**，请先按 [`libs/README.md`](libs/README.md) 把依赖放进 `libs/`，然后：
+本仓库**不含第三方依赖 JAR**，请先按 [`libs/README.md`](libs/README.md) 把依赖放进 `libs/`（`wathe-1.3.2.jar` 也可从工作区 `../../shared-libs/` 解析）。然后：
 
 ```bat
-gradlew.bat clean build
+gradlew.bat clean build --no-daemon
 ```
 
-产物：`build\libs\Bing-1.0.1.jar`。
+- 产物：`build\libs\Bing-1.0.1.jar`；`assemble` 会同时复制到工作区顶层 `dist/`。
+- 在工作区中可执行 `publishToMavenLocal`，供下游模组通过 Maven 消费。
+- 本仓库已作为 `appletrain-workspace` 的 L4 模组接入（`workspace.manifest.json` 中 `bing` 为 `active`）。
 
 ## 项目结构
 
