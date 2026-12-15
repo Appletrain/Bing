@@ -149,6 +149,15 @@ public class BingSuikaRole extends NormalRole {
             public boolean onBuy(Player player) {
                 return false;
             }
+
+            /**
+             * 让 SRE 商店把原版物品冷却（COMMAND_BLOCK 上的击退冷却）纳入显示。
+             * 2026-12-14 起 SRE 移除了全局商店冷却回退，未声明此项的条目不再显示冷却时间。
+             */
+            @Override
+            public boolean usesItemCooldownAsShopCooldown() {
+                return true;
+            }
         });
 
         ItemStack killCd = new ItemStack(Items.REPEATING_COMMAND_BLOCK);
@@ -158,6 +167,15 @@ public class BingSuikaRole extends NormalRole {
             @Override
             public boolean onBuy(Player player) {
                 return false;
+            }
+
+            /**
+             * 让 SRE 商店把原版物品冷却（REPEATING_COMMAND_BLOCK 上的击杀冷却）纳入显示。
+             * 2026-12-14 起 SRE 移除了全局商店冷却回退，未声明此项的条目不再显示冷却时间。
+             */
+            @Override
+            public boolean usesItemCooldownAsShopCooldown() {
+                return true;
             }
         });
 
