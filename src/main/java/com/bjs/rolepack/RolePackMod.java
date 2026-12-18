@@ -22,9 +22,6 @@ public final class RolePackMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        // 萃香相关事件：体型修饰符排除 / 换局清理
-        com.bjs.rolepack.role.BingSuikaRole.registerRoleEvents();
-
         LOGGER.info("[{}] 角色包已加载", MOD_NAME);
     }
 }

@@ -23,7 +23,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.agmas.harpymodloader.events.ModdedRoleRemoved;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.contract.match.PlayerRuleEvents;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import org.agmas.harpymodloader.events.ResetPlayerEvent;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;
@@ -72,38 +75,6 @@ public class BingSuikaRole extends NormalRole {
 
     /** 变小形态附带的速度效果时长（10 秒 = 200 ticks，与原版一致） */
     private static final int SMALL_EFFECT_TICKS = 200;
-
-    /**
-     * 本次「变大」期间已经对哪些目标造成过伤害。
-     * 结构：玩家 UUID → 已被撞死的目标 UUID 集合。
-     * 每次释放变大技能时重置 —— 实现「每个目标玩家在一次变大期间只有一次伤害判定」，
-     * 不同目标各自独立（一次变大可以撞死多个不同的人，但同一人只能一次）。
-     */
-    private static final java.util.Map<java.util.UUID, java.util.Set<java.util.UUID>> DAMAGED_THIS_BIG =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    /**
-     * 当前 30 秒击杀窗口内已击杀人数（玩家 UUID → 本窗口击杀数）。
-     * <p>
-     * 与 {@link #DAMAGED_THIS_BIG} 解耦：后者只负责「每个目标在一次变大里只判定一次」，
-     * 本表负责「每杀满 3 人进入 30 秒击杀冷却、冷却到期后重新计数」。
-     * 每次释放变大 / 换局时重置。
-     */
-    private static final java.util.Map<java.util.UUID, Integer> BURST_KILLS =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    /**
-     * 上一 tick 是否处于变大 / 小体型。
-     * <p>
-     * 用于检测「体型修饰符被外部移除」的情况（最典型：吃还原胶囊）。
-     * 上游 {@code SuikaPillItem} 只认原版角色 ID，不会帮我们调 {@code restore()}，
-     * 所以这里检测到上一 tick 是大/小体型、本 tick 已不是时，立即清掉对应形态维持的效果，
-     * 让吃胶囊恢复体型的表现与原版一致（不会残留缓慢 / 无碰撞 / 加速）。
-     */
-    private static final java.util.Set<java.util.UUID> LAST_BIG =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static final java.util.Set<java.util.UUID> LAST_SMALL =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public BingSuikaRole(ResourceLocation id,
                          int color,
@@ -190,8 +161,9 @@ public class BingSuikaRole extends NormalRole {
     public void onDrink(Player player, ItemStack stack) {
         if (stack.getItem() instanceof CocktailItem) {
             player.addEffect(ModEffects.of(MobEffects.CONFUSION, 100, 1, false, false, true));
-            if (isSmallScale(player)) {
-                player.addEffect(ModEffects.of(MobEffects.MOVEMENT_SPEED, SMALL_EFFECT_TICKS, 1, false, false, true));
+            if (player instanceof ServerPlayer server && isSmallScale(player)) {
+                var state = SuikaState.peek(server);
+                if (state != null) speed(server, state, 1);
             }
         }
     }
@@ -200,33 +172,16 @@ public class BingSuikaRole extends NormalRole {
 
     @Override
     public void serverTick(ServerPlayer player) {
-        java.util.UUID uuid = player.getUUID();
-        if (!PlayerParticipation.isActive(player)) {
-            LAST_BIG.remove(uuid);
-            LAST_SMALL.remove(uuid);
+        var state = SuikaState.peek(player);
+        if (state == null || state.form == SuikaState.Form.NORMAL) return;
+        if (!PlayerParticipation.isActive(player)
+                || (state.form == SuikaState.Form.BIG && !isBigScale(player))
+                || (state.form == SuikaState.Form.SMALL && !isSmallScale(player))) {
+            restore(player);
             return;
         }
         ServerLevel level = player.serverLevel();
-
-        // ★ 检测外部移除体型修饰符（如还原胶囊）：上一 tick 是大 / 小体型、本 tick 已不是
-        //   → 立即清掉对应形态维持的效果，表现与原版 restore() 一致
-        boolean big = isBigScale(player);
-        boolean small = isSmallScale(player);
-        if (LAST_BIG.remove(uuid) && !big) {
-            player.removeEffect(ModEffects.NO_COLLIDE);
-            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
-        }
-        if (LAST_SMALL.remove(uuid) && !small) {
-            player.removeEffect(MobEffects.MOVEMENT_SPEED);
-        }
-        if (big) {
-            LAST_BIG.add(uuid);
-        }
-        if (small) {
-            LAST_SMALL.add(uuid);
-        }
-
-        if (isBigScale(player)) {
+        if (state.form == SuikaState.Form.BIG) {
             // 1) 变大自动破手铐（与原版一致：只破手铐，
             //    不再清除 MOVE_BANED / TURN_BANED，避免破坏躲猫猫冻结、
             //    阿蒙/操纵师接管、死亡惩罚等全服通用控制机制）
@@ -242,12 +197,6 @@ public class BingSuikaRole extends NormalRole {
 
                 if (killReady || pushReady) {
                     AABB box = player.getBoundingBox();
-                    // 本次变大期间已撞死的目标（跨 tick 累计，每次释放变大清零）
-                    java.util.Set<java.util.UUID> damaged = DAMAGED_THIS_BIG
-                            .computeIfAbsent(player.getUUID(),
-                                    k -> java.util.concurrent.ConcurrentHashMap.newKeySet());
-                    // 当前 30 秒击杀窗口中已击杀人数（与去重集合分开计数）
-                    int burst = BURST_KILLS.getOrDefault(player.getUUID(), 0);
                     boolean pushed = false;
 
                     for (ServerPlayer other : level.players()) {
@@ -263,25 +212,23 @@ public class BingSuikaRole extends NormalRole {
 
                         // ★ 击杀判定：目标身上有定身 + 击杀冷却好了 + 本窗口未满 3 人 + 该目标本次变大未被击杀过
                         boolean hadStun = hasStunDebuff(other);
-                        if (hadStun && killReady && burst < MAX_KILLS_PER_BURST
-                                && !damaged.contains(other.getUUID())) {
+                        if (hadStun && killReady && state.burst < MAX_KILLS_PER_BURST
+                                && !state.damaged.contains(other.getUUID())) {
                             GameUtils.killPlayer(other, true, player,
                                     GameConstants.DeathReasons.SUIKA_RUSH);
                             // ★ 「撞到盾也算一次击杀」：无论是否真正死亡，都消耗本窗口的击杀名额（计入 3 人上限）。
-                            //   但只有真正死亡才记入 DAMAGED_THIS_BIG（每个目标本次变大只死一次）；
+                            //   但只有真正死亡才记入 本次变大的命中集合（每个目标本次变大只死一次）；
                             //   被护盾/无敌拦截时目标不记入去重，之后再有控、且名额未满时可再次触发击杀。
                             boolean killed = !PlayerParticipation.isActive(other);
                             if (killed) {
-                                damaged.add(other.getUUID());
+                                state.damaged.add(other.getUUID());
                             }
-                            burst++;
-                            BURST_KILLS.put(player.getUUID(), burst);
-                            if (burst >= MAX_KILLS_PER_BURST) {
+                            if (++state.burst >= MAX_KILLS_PER_BURST) {
                                 // 用满 3 个名额 → 30 秒击杀冷却，本 tick 不再继续击杀；
                                 // 计数归零，冷却到期后可重新获得 3 个名额（空跑不会重复写冷却）
-                                player.getCooldowns().addCooldown(Items.REPEATING_COMMAND_BLOCK,
+                                state.indicate(player, Items.REPEATING_COMMAND_BLOCK,
                                         KILL_COOLDOWN_TICKS);
-                                BURST_KILLS.put(player.getUUID(), 0);
+                                state.burst = 0;
                                 killReady = false;
                             }
                             if (killed) {
@@ -306,7 +253,7 @@ public class BingSuikaRole extends NormalRole {
 
                     if (pushed) {
                         // 击退冷却 2 秒
-                        player.getCooldowns().addCooldown(Items.COMMAND_BLOCK, PUSH_COOLDOWN_TICKS);
+                        state.indicate(player, Items.COMMAND_BLOCK, PUSH_COOLDOWN_TICKS);
                     }
                 }
             }
@@ -314,18 +261,15 @@ public class BingSuikaRole extends NormalRole {
             // 3) 变大状态维持：无碰撞体积 + 缓慢
             if (!player.hasEffect(ModEffects.NO_COLLIDE)
                     || player.getEffect(ModEffects.NO_COLLIDE).getDuration() <= 40) {
-                player.addEffect(ModEffects.of(ModEffects.NO_COLLIDE, 200, 0, true, false, true));
+                state.apply(player, ModEffects.NO_COLLIDE, 0, 200, true);
             }
             if (!player.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
                     || player.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration() <= 40) {
-                player.addEffect(ModEffects.of(MobEffects.MOVEMENT_SLOWDOWN, 200, 0, true, false, true));
+                state.apply(player, MobEffects.MOVEMENT_SLOWDOWN, 0, 200, true);
             }
 
-        } else if (isSmallScale(player)) {
-            // 4) 小体型：速度效果消失则恢复原形（原版判定）
-            if (!player.hasEffect(MobEffects.MOVEMENT_SPEED)) {
-                restore(player);
-            }
+        } else if (!player.hasEffect(MobEffects.MOVEMENT_SPEED) || level.getGameTime() >= state.smallUntil) {
+            restore(player);
         }
     }
 
@@ -341,14 +285,26 @@ public class BingSuikaRole extends NormalRole {
 
     // ---------------------------------------------------------------- 体型
 
-    public static void restore(Player player) {
+    /** 切换形态、胶囊和超时保留冷却。离开职业时再释放冷却和玩家槽。 */
+    private static void cleanup(ServerPlayer player, boolean leaving) {
+        var state = SuikaState.peek(player);
         var scale = player.getAttribute(Attributes.SCALE);
         if (scale != null) {
-            scale.removeModifiers();
+            scale.removeModifier(BIG_SCALE_ID);
+            scale.removeModifier(SMALL_SCALE_ID);
         }
-        player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
-        player.removeEffect(MobEffects.MOVEMENT_SPEED);
-        player.removeEffect(ModEffects.NO_COLLIDE);
+        if (state != null) {
+            state.restoreForm(player);
+            if (leaving) state.release(player);
+        }
+    }
+
+    public static void restore(Player player) {
+        if (player instanceof ServerPlayer server) cleanup(server, false);
+    }
+
+    static void exit(Player player) {
+        if (player instanceof ServerPlayer server) cleanup(server, true);
     }
 
     public static boolean isBigScale(Player player) {
@@ -361,24 +317,29 @@ public class BingSuikaRole extends NormalRole {
         return scale != null && scale.hasModifier(SMALL_SCALE_ID);
     }
 
-    public static void addBigScale(Player player) {
-        restore(player);
+    private static boolean changeForm(ServerPlayer player, SuikaState.Form form) {
         var scale = player.getAttribute(Attributes.SCALE);
-        if (scale != null) {
-            scale.addTransientModifier(BIG_SCALE);
-        }
-        // ★ 重置本次变大的「已造成伤害」记录与击杀窗口计数
-        DAMAGED_THIS_BIG.put(player.getUUID(), java.util.concurrent.ConcurrentHashMap.newKeySet());
-        BURST_KILLS.put(player.getUUID(), 0);
+        if (scale == null) return false;
+        var state = SuikaState.start(player);
+        if (state == null) return false;
+        restore(player);
+        state.form = form;
+        scale.addTransientModifier(form == SuikaState.Form.BIG ? BIG_SCALE : SMALL_SCALE);
+        if (form == SuikaState.Form.SMALL) speed(player, state, 0);
+        return true;
+    }
+
+    private static void speed(ServerPlayer player, SuikaState state, int amplifier) {
+        state.smallUntil = player.level().getGameTime() + SMALL_EFFECT_TICKS;
+        state.apply(player, MobEffects.MOVEMENT_SPEED, amplifier, SMALL_EFFECT_TICKS, false);
+    }
+
+    public static void addBigScale(Player player) {
+        if (player instanceof ServerPlayer server) changeForm(server, SuikaState.Form.BIG);
     }
 
     public static void addSmallScale(Player player) {
-        restore(player);
-        var scale = player.getAttribute(Attributes.SCALE);
-        if (scale != null) {
-            scale.addTransientModifier(SMALL_SCALE);
-        }
-        player.addEffect(ModEffects.of(MobEffects.MOVEMENT_SPEED, SMALL_EFFECT_TICKS, 0, false, false, true));
+        if (player instanceof ServerPlayer server) changeForm(server, SuikaState.Form.SMALL);
     }
 
     // ---------------------------------------------------------------- 角色事件（体型修饰符 / 换局清理）
@@ -397,40 +358,22 @@ public class BingSuikaRole extends NormalRole {
         // 服务端启动时再补一次，确保 SRE 的修饰符已全部注册
         ServerLifecycleEvents.SERVER_STARTING.register(server -> applySizeModifierExclusions());
 
-        // 2) 角色被移除（换职业 / 重开一局）时恢复体型
-        ModdedRoleRemoved.EVENT.register((ModdedRoleRemoved) (player, role) -> {
-            if (isSuikaRoleId(role)) {
-                restore(player);
-                DAMAGED_THIS_BIG.remove(player.getUUID());
-                BURST_KILLS.remove(player.getUUID());
-                LAST_BIG.remove(player.getUUID());
-                LAST_SMALL.remove(player.getUUID());
-            }
+        PlayerRuleEvents.HANDLE_SUIKA_PILL.register(player -> {
+            if (!isSuikaRoleId(SREGameWorldComponent.getInstance(player).getRole(player))) return false;
+            restore(player);
+            return true;
         });
+        ResetPlayerEvent.EVENT.register(BingSuikaRole::exit);
 
-        // 4) 每局重置玩家时：清掉上一局残留的萃香体型 / 冷却
-        ResetPlayerEvent.EVENT.register((ResetPlayerEvent) player -> {
-            if (isBigScale(player) || isSmallScale(player)) {
-                restore(player);
-            }
-            DAMAGED_THIS_BIG.remove(player.getUUID());
-            BURST_KILLS.remove(player.getUUID());
-            LAST_BIG.remove(player.getUUID());
-            LAST_SMALL.remove(player.getUUID());
-        });
-
-        // 5) 对局结束时立即恢复体型（避免结算画面里还是大 / 小体型）
-        OnGameEnd.EVENT.register((OnGameEnd) (level, game) -> {
-            for (ServerPlayer player : level.players()) {
-                if (isBigScale(player) || isSmallScale(player)) {
-                    restore(player);
-                }
-            }
-            DAMAGED_THIS_BIG.clear();
-            BURST_KILLS.clear();
-            LAST_BIG.clear();
-            LAST_SMALL.clear();
-        });
+        // Core 在默认阶段释放效果归属表与服务端状态。先处理仍在线的实体。
+        var phase = ResourceLocation.fromNamespaceAndPath(NS, "restore_form");
+        OnGameEnd.EVENT.addPhaseOrdering(phase, Event.DEFAULT_PHASE);
+        OnGameEnd.EVENT.register(phase, (level, game) -> level.players().forEach(BingSuikaRole::exit));
+        ServerPlayConnectionEvents.DISCONNECT.addPhaseOrdering(phase, Event.DEFAULT_PHASE);
+        ServerPlayConnectionEvents.DISCONNECT.register(phase, (handler, server) -> exit(handler.player));
+        ServerLifecycleEvents.SERVER_STOPPING.addPhaseOrdering(phase, Event.DEFAULT_PHASE);
+        ServerLifecycleEvents.SERVER_STOPPING.register(phase, server ->
+                server.getPlayerList().getPlayers().forEach(BingSuikaRole::exit));
     }
 
     /** 把萃香加入「矮小 / 高大 / 侏儒」修饰符的排除名单（与原版 SRE 一致） */
@@ -481,26 +424,11 @@ public class BingSuikaRole extends NormalRole {
 
     // ---------------------------------------------------------------- 技能
 
-    public static boolean handleSkillBig(io.wifi.starrailexpress.api.RoleSkill.RoleSkillContext ctx) {
-        var player = ctx.player();
-        if (player == null) {
-            return false;
-        }
-        if (isBigScale(player)) {
-            // 与原版一致：已经变大时再按 G 无反应（不能取消变大）。
-            // 恢复正常体型只能使用还原胶囊（或换职业 / 对局结束）。
-            return false;
-        }
-        addBigScale(player);
-        return true;
+    static boolean handleSkillBig(ServerPlayer player) {
+        return player != null && !isBigScale(player) && changeForm(player, SuikaState.Form.BIG);
     }
 
-    public static boolean handleSkillSmall(io.wifi.starrailexpress.api.RoleSkill.RoleSkillContext ctx) {
-        var player = ctx.player();
-        if (player == null || isSmallScale(player)) {
-            return false;
-        }
-        addSmallScale(player);
-        return true;
+    static boolean handleSkillSmall(ServerPlayer player) {
+        return player != null && !isSmallScale(player) && changeForm(player, SuikaState.Form.SMALL);
     }
 }
