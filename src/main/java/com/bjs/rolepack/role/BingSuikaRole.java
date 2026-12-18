@@ -1,5 +1,6 @@
 package com.bjs.rolepack.role;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.bjs.rolepack.RolePackMod;
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.SRERole;
@@ -200,7 +201,7 @@ public class BingSuikaRole extends NormalRole {
     @Override
     public void serverTick(ServerPlayer player) {
         java.util.UUID uuid = player.getUUID();
-        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (!PlayerParticipation.isActive(player)) {
             LAST_BIG.remove(uuid);
             LAST_SMALL.remove(uuid);
             return;
@@ -253,7 +254,7 @@ public class BingSuikaRole extends NormalRole {
                         if (other == player) {
                             continue;
                         }
-                        if (!GameUtils.isPlayerAliveAndSurvival(other)) {
+                        if (!PlayerParticipation.isActive(other)) {
                             continue;
                         }
                         if (!box.intersects(other.getBoundingBox())) {
@@ -269,7 +270,7 @@ public class BingSuikaRole extends NormalRole {
                             // ★ 「撞到盾也算一次击杀」：无论是否真正死亡，都消耗本窗口的击杀名额（计入 3 人上限）。
                             //   但只有真正死亡才记入 DAMAGED_THIS_BIG（每个目标本次变大只死一次）；
                             //   被护盾/无敌拦截时目标不记入去重，之后再有控、且名额未满时可再次触发击杀。
-                            boolean killed = !GameUtils.isPlayerAliveAndSurvival(other);
+                            boolean killed = !PlayerParticipation.isActive(other);
                             if (killed) {
                                 damaged.add(other.getUUID());
                             }

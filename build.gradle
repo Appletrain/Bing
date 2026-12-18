@@ -47,7 +47,7 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     modCompileOnly("org.agmas:star_rail_express:${project.sre_version}:api") { transitive = false }
-    modCompileOnly("org.agmas:star_rail_express:${project.sre_version}:legacy-api") { transitive = false }
+    modCompileOnly("org.agmas:star_rail_express:${project.sre_version}:role-api") { transitive = false }
     modCompileOnly("com.habitrain.core:habitrain_core:${project.core_version}:api") { transitive = false }
     modRuntimeOnly("org.agmas:star_rail_express:${project.sre_version}") { transitive = false }
     modRuntimeOnly("com.habitrain.core:habitrain_core:${project.core_version}") { transitive = false }
