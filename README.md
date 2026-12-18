@@ -36,7 +36,7 @@
 
 ## 构建
 
-本仓库**不含第三方依赖 JAR**，请先按 [`libs/README.md`](libs/README.md) 把依赖放进 `libs/`（`wathe-1.3.2.jar` 也可从工作区 `../../shared-libs/` 解析）。然后：
+先在工作区根目录执行 `./sync.sh` 和 `./build-all.sh`。Windows PowerShell 使用 `.\sync.ps1` 和 `.\build-all.ps1`。内部依赖通过 Maven 解析，第三方文件见 [依赖说明](libs/README.md)。随后可单独构建本仓。
 
 ```bat
 gradlew.bat clean build --no-daemon

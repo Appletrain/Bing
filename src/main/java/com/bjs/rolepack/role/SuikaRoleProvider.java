@@ -1,5 +1,8 @@
 package com.bjs.rolepack.role;
 
+import com.habitrain.core.api.role.v2.RoleExtensionEntrypoint;
+import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
+import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.bjs.rolepack.RolePackMod;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
@@ -16,7 +19,7 @@ import net.minecraft.resources.ResourceLocation;
  *   <li><b>变小</b>：<b>Shift + V</b> 快捷键触发（不在 HUD 显示，独立 60s CD）</li>
  * </ul>
  */
-public final class SuikaRoleProvider {
+public final class SuikaRoleProvider implements RoleExtensionEntrypoint {
 
     public static final ResourceLocation SUIKA_ID =
             ResourceLocation.fromNamespaceAndPath("b_js", "suika");
@@ -24,10 +27,10 @@ public final class SuikaRoleProvider {
     /** 注册后的角色实例 */
     public static BingSuikaRole SUIKA_ROLE;
 
-    private SuikaRoleProvider() {
-    }
+    @Override public boolean requiresClient() { return true; }
 
-    public static void register() {
+    @Override
+    public void register(RoleExtensionRegistrar registrar) {
         BingSuikaRole role = new BingSuikaRole(
                 SUIKA_ID,
                 new Color(149, 76, 24).getRGB(),
@@ -38,12 +41,17 @@ public final class SuikaRoleProvider {
                 TMMRoles.CIVILIAN_MAX_SPRINT_TICKS * 100,
                 true);
 
-        TMMRoles.registerRole(role);
         // 与原版一致：最多 1 个 / 需要 18 人 / 启用概率 5000
         role.setDefaultMax(1);
         role.setDefaultEnableNeededPlayerCount(18);
         role.setDefaultEnableChance(5000);
+        registrar.add(RoleDefinition.fromRole(role));
         SUIKA_ROLE = role;
+    }
+
+    @Override
+    public void onCommitted() {
+        BingSuikaRole role = SUIKA_ROLE;
 
         // 与 SRE 原版一致：两个技能都显示在 HUD
         //   变大 = 普通技能（G 键）

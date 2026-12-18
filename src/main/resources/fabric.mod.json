@@ -9,6 +9,7 @@
     "license": "GPL-3.0-only",
     "environment": "*",
     "entrypoints": {
+        "habitrain:role_extensions": ["com.bjs.rolepack.role.SuikaRoleProvider"],
         "main": [
             "com.bjs.rolepack.RolePackMod"
         ],
@@ -17,11 +18,11 @@
         ]
     },
     "depends": {
+        "habitrain_core": ">=2.2.0",
         "fabricloader": ">=0.16.9",
         "minecraft": "~1.21.1",
         "java": ">=21",
         "fabric-api": "*",
-        "habitrain_core": ">=2.0.11",
-        "starrailexpress": "*"
+        "starrailexpress": ">=5.1.0"
     }
 }
