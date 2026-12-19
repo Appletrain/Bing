@@ -16,7 +16,7 @@
 
 | 角色 | ID | 阵营 | 说明 |
 | --- | --- | --- | --- |
-| 伊吹萃香 | `b_js:suika` | 杀手 | `TMMRoles.registerRole` 注册；`BingSuikaRole` 管理变大/变小、疾跑冲撞、专属商店；无 Mixin |
+| 伊吹萃香 | `b_js:suika` | 杀手 | `sre:role_bootstrap` 绑定同 ID 的数据包角色；`BingSuikaRole` 管理变大/变小、疾跑冲撞、专属商店；无 Mixin |
 
 历史删除内容（不要在代码里找）：梦魇/区区、瘟疫医生、「测试」枪、傀儡/里世界技能、灰度 shader、6 个 Mixin —— 已于 2026-12-04 删除。
 

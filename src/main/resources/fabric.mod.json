@@ -9,11 +9,11 @@
     "license": "GPL-3.0-only",
     "environment": "*",
     "entrypoints": {
-        "habitrain:role_extensions": ["com.bjs.rolepack.role.SuikaRoleProvider"],
+        "sre:role_bootstrap": ["com.bjs.rolepack.role.SuikaRoleProvider"],
         "main": [
             "com.bjs.rolepack.RolePackMod"
         ],
-        "client": [
+        "sre:role_client_bootstrap": [
             "com.bjs.rolepack.RolePackClient"
         ]
     },

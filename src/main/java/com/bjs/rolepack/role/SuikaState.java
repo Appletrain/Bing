@@ -1,12 +1,12 @@
 package com.bjs.rolepack.role;
 
 import com.habitrain.core.api.EffectOwnershipApi;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.state.ResetCause;
-import com.habitrain.core.api.role.v2.state.RoleStateApi;
-import com.habitrain.core.api.role.v2.state.RoleStateKey;
-import com.habitrain.core.api.role.v2.state.RoleStateSpec;
-import com.habitrain.core.api.role.v2.state.StateScope;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.state.ResetCause;
+import com.habitrain.core.api.role.v3.state.RoleStateApi;
+import com.habitrain.core.api.role.v3.state.RoleStateKey;
+import com.habitrain.core.api.role.v3.state.RoleStateSpec;
+import com.habitrain.core.api.role.v3.state.StateScope;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.contract.combat.ItemCooldownModifierApi;
 import net.minecraft.core.Holder;

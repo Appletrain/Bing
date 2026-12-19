@@ -67,7 +67,7 @@ src/main/java/com/bjs/rolepack/
 └── role/
     ├── BingSuikaRole.java        # 角色逻辑（体型 / 冲撞 / 商店 / 喝酒 / 事件清理）
     ├── SuikaState.java           # 服务端玩家槽位与效果归属
-    └── SuikaRoleProvider.java    # Core v2 角色、技能、状态和退出回调
+    └── SuikaRoleProvider.java    # Core v3 角色、技能、状态和退出回调
 src/main/resources/
 ├── fabric.mod.json
 └── assets/b_js/lang/{zh_cn,en_us}.json

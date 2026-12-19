@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#954C18"
+  },
+  "localization": {
+    "name_key": "role.b_js.suika.name",
+    "intro_key": "role.b_js.suika.intro",
+    "announcement_key": "announcement.sre.role.b_js.suika"
+  }
+}

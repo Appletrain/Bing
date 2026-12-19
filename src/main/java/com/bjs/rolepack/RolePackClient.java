@@ -1,6 +1,6 @@
 package com.bjs.rolepack;
 
-import net.fabricmc.api.ClientModInitializer;
+import io.wifi.starrailexpress.api.registry.RoleClientBootstrap;
 
 /**
  * Bing 客户端入口。
@@ -9,7 +9,7 @@ import net.fabricmc.api.ClientModInitializer;
  * （G = 变大，左 Shift + G = 变小），由 SRE 的按键与 HUD 系统处理，
  * 本模组没有额外的客户端逻辑。
  */
-public final class RolePackClient implements ClientModInitializer {
+public final class RolePackClient implements RoleClientBootstrap.Initializer {
 
     @Override
     public void onInitializeClient() {
