@@ -4,7 +4,8 @@
   "package": "com.bjs.rolepack.mixin.client",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "PlayerAnimalMorphMixin"
+    "PlayerAnimalMorphMixin",
+    "WalkAnimationStateAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

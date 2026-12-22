@@ -8,6 +8,7 @@ import com.habitrain.core.api.role.v3.behavior.RoleHooks;
 import com.habitrain.core.api.role.v3.behavior.RoleLifecycleHooks;
 import com.habitrain.core.api.role.v3.definition.RoleDefinition;
 import com.habitrain.core.api.role.v3.skill.RoleSkillSpec;
+import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.util.Color;
@@ -45,13 +46,20 @@ public final class DruidRoleProvider implements RoleBehaviorBootstrap {
         role.setDefaultEnableNeededPlayerCount(12);
         role.setDefaultEnableChance(5000);
 
-        var definition = RoleDefinition.builderFromRole(role)
-                .skill(RoleSkillSpec.self(
+        // toggleable：技能期间再次按 G 也能回调 handler（再由 handler 主动结束祭生）
+        var jishengSkill = RoleSkill.skill(
                         BingDruidRole.JISHENG_SKILL_ID,
                         "skill.b_js.druid.jisheng",
-                        BingDruidRole.JISHENG_COOLDOWN_TICKS,
-                        false,
-                        BingDruidRole::handleSkillJisheng))
+                        ctx -> BingDruidRole.handleSkillJisheng(ctx))
+                .announceToSelf(false)
+                .showOnHud(true)
+                .shifted(false)
+                .cooldownSeconds(BingDruidRole.JISHENG_COOLDOWN_TICKS)
+                .toggleable(true)
+                .build();
+
+        var definition = RoleDefinition.builderFromRole(role)
+                .skill(RoleSkillSpec.of(jishengSkill))
                 .build();
 
         registrar.bind(definition);

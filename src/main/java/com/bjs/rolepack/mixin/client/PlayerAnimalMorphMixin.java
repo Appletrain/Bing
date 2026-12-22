@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.WalkAnimationState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -66,7 +67,14 @@ public abstract class PlayerAnimalMorphMixin {
         dummy.yHeadRot = player.yHeadRot;
         dummy.yHeadRotO = player.yHeadRotO;
         dummy.tickCount = player.tickCount;
-        dummy.walkAnimation.setSpeed(player.walkAnimation.speed());
+        // 步态动画的 speedOld/speed/position 要整份拷贝，只 setSpeed 会让 speed(partialTick) 每 tick 回弹 → 移动时抽搐
+        WalkAnimationState srcAnim = player.walkAnimation;
+        WalkAnimationState dstAnim = dummy.walkAnimation;
+        WalkAnimationStateAccessor srcAcc = (WalkAnimationStateAccessor) (Object) srcAnim;
+        WalkAnimationStateAccessor dstAcc = (WalkAnimationStateAccessor) (Object) dstAnim;
+        dstAnim.setSpeed(srcAnim.speed());
+        dstAcc.bjs$setSpeedOld(srcAcc.bjs$getSpeedOld());
+        dstAcc.bjs$setPosition(srcAcc.bjs$getPosition());
 
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         dispatcher.render(dummy, 0.0D, 0.0D, 0.0D, entityYaw, partialTick, poseStack, buffer, packedLight);

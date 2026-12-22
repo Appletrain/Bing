@@ -4,10 +4,13 @@ import com.bjs.rolepack.RolePackMod;
 import com.bjs.rolepack.item.ForestFriendItem;
 import com.bjs.rolepack.network.DruidMorphSyncS2CPacket;
 import io.wifi.starrailexpress.api.NormalRole;
+import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.content.block.DoorPartBlock;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties;
 import io.wifi.starrailexpress.contract.client.PlayerDimensionsAndRenderApi;
+import io.wifi.starrailexpress.contract.combat.PlayerEliminationEvents;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -110,6 +113,8 @@ public class BingDruidRole extends NormalRole {
 
     /** 假身实体 UUID → 所属德鲁伊玩家 UUID */
     private static final Map<UUID, UUID> DECOY_OWNERS = new ConcurrentHashMap<>();
+    /** 森林之友猫形态：空手左键老吴音效的冷却到期时间（gameTime）。 */
+    private static final Map<UUID, Long> FOREST_CAT_SOUND_UNTIL = new ConcurrentHashMap<>();
     private static boolean eventsRegistered;
 
     public BingDruidRole(ResourceLocation id,
@@ -135,8 +140,9 @@ public class BingDruidRole extends NormalRole {
         return entries;
     }
 
-    /** 主动技能「祭生」触发入口。 */
-    public static boolean handleSkillJisheng(ServerPlayer player) {
+    /** 主动技能「祭生」触发入口（toggleable：技能期间再按一次 G 可主动结束）。 */
+    public static boolean handleSkillJisheng(RoleSkill.RoleSkillContext context) {
+        ServerPlayer player = context.player();
         if (player == null || !PlayerParticipation.isActive(player)) {
             return false;
         }
@@ -144,9 +150,16 @@ public class BingDruidRole extends NormalRole {
         if (state == null) {
             return false;
         }
-        // 已在祭生状态中：再按一次视为提前结束技能
+        // 已在祭生状态中：再按一次 G 视为提前结束技能（toggleable 下冷却中也会走到这里）
         if (state.active) {
-            endJisheng(player, state, "message.b_js.druid.jisheng.ended_manual");
+            endJisheng(player, state);
+            return true;
+        }
+        // 技能已结束但还在冷却中：再按 G 不能重新开启
+        // （RoleSkillContext 的 skillReady() 在 api classifier 里被裁掉了，直接读 SkillState）
+        var skillState = context.abilityCCA().getSkillState(JISHENG_SKILL_ID);
+        if (skillState != null && (skillState.cooldown > 0
+                || (skillState.charges != -1 && skillState.charges <= 0))) {
             return false;
         }
 
@@ -191,13 +204,7 @@ public class BingDruidRole extends NormalRole {
         }
 
         // 同步模型到全部客户端
-        DruidMorphSyncS2CPacket.broadcast(player.server, player.getUUID(), animal);
-
-        player.displayClientMessage(
-                Component.translatable("message.b_js.druid.jisheng.started",
-                        Component.translatable(animal.translationKey()))
-                        .withStyle(ChatFormatting.GREEN),
-                true);
+        DruidMorphSyncS2CPacket.broadcast(player.server, player.getUUID(), animal, true);
     }
 
     private static PuppeteerBodyEntity spawnDecoy(ServerLevel level, ServerPlayer player, Vec3 pos) {
@@ -226,7 +233,7 @@ public class BingDruidRole extends NormalRole {
             return;
         }
         if (!PlayerParticipation.isActive(player)) {
-            endJisheng(player, state, null);
+            endJisheng(player, state);
             return;
         }
 
@@ -236,12 +243,12 @@ public class BingDruidRole extends NormalRole {
         if (state.decoyUuid != null) {
             Entity decoy = level.getEntity(state.decoyUuid);
             if (decoy == null || decoy.isRemoved()) {
-                endJisheng(player, state, "message.b_js.druid.jisheng.ended_decoy_hit");
+                endJisheng(player, state);
                 return;
             }
         }
         if (now >= state.endTick) {
-            endJisheng(player, state, "message.b_js.druid.jisheng.ended_time");
+            endJisheng(player, state);
             return;
         }
 
@@ -253,10 +260,6 @@ public class BingDruidRole extends NormalRole {
                 Vec3 clamped = state.originPos.add(dir);
                 player.teleportTo(level, clamped.x, clamped.y, clamped.z,
                         Set.of(), player.getYRot(), player.getXRot());
-                player.displayClientMessage(
-                        Component.translatable("message.b_js.druid.jisheng.out_of_range")
-                                .withStyle(ChatFormatting.YELLOW),
-                        true);
             }
         }
 
@@ -270,7 +273,7 @@ public class BingDruidRole extends NormalRole {
         }
     }
 
-    public static void endJisheng(ServerPlayer player, DruidState state, String messageKey) {
+    public static void endJisheng(ServerPlayer player, DruidState state) {
         if (player == null || state == null || !state.active) {
             return;
         }
@@ -295,12 +298,6 @@ public class BingDruidRole extends NormalRole {
 
         // 若身上同时带有【森林之友】，结束祭生后切回森林之友模型；否则恢复玩家模型
         ForestFriendState.syncEffectiveMorph(player.server, player);
-
-        if (messageKey != null) {
-            player.displayClientMessage(
-                    Component.translatable(messageKey).withStyle(ChatFormatting.AQUA),
-                    true);
-        }
     }
 
     public static void exit(ServerPlayer player) {
@@ -310,7 +307,7 @@ public class BingDruidRole extends NormalRole {
         DruidState state = DruidState.peek(player);
         if (state != null) {
             if (state.active) {
-                endJisheng(player, state, null);
+                endJisheng(player, state);
             }
             state.release(player);
         }
@@ -360,11 +357,21 @@ public class BingDruidRole extends NormalRole {
     }
 
     public static boolean isInJisheng(Player player) {
-        if (!(player instanceof ServerPlayer serverPlayer)) {
+        if (player == null) {
             return false;
         }
-        DruidState state = DruidState.peek(serverPlayer);
-        return state != null && state.active;
+        if (player instanceof ServerPlayer serverPlayer) {
+            DruidState state = DruidState.peek(serverPlayer);
+            return state != null && state.active;
+        }
+        // 客户端：靠 morph 同步包里的 jisheng 标记判断（森林之友形态不算）
+        return com.bjs.rolepack.client.DruidAnimalRenderState.isJisheng(player.getUUID());
+    }
+
+    /** SRE 枪械（onUseGun）在祭生动物形态下禁用；森林之友形态不禁用。 */
+    @Override
+    public boolean onUseGun(Player player) {
+        return !isInJisheng(player);
     }
 
     public static boolean isDruid(ServerPlayer player) {
@@ -422,7 +429,7 @@ public class BingDruidRole extends NormalRole {
                     if (owner != null) {
                         DruidState ownerState = DruidState.peek(owner);
                         if (ownerState != null && ownerState.active) {
-                            endJisheng(owner, ownerState, "message.b_js.druid.jisheng.ended_decoy_hit");
+                            endJisheng(owner, ownerState);
                         }
                     } else {
                         removeDecoy(attacker.server, entity.getUUID());
@@ -440,16 +447,6 @@ public class BingDruidRole extends NormalRole {
                         state.dogAttackCooldownUntil = now + DOG_ATTACK_COOLDOWN_TICKS;
                         target.addEffect(new MobEffectInstance(
                                 MobEffects.MOVEMENT_SLOWDOWN, DOG_SLOW_TICKS, 0, false, true, true));
-                        attacker.displayClientMessage(
-                                Component.translatable("message.b_js.druid.dog_slow_hit", target.getName())
-                                        .withStyle(ChatFormatting.GREEN),
-                                true);
-                    } else {
-                        long remainSec = (state.dogAttackCooldownUntil - now + 19) / 20;
-                        attacker.displayClientMessage(
-                                Component.translatable("message.b_js.druid.dog_cooldown", remainSec)
-                                        .withStyle(ChatFormatting.YELLOW),
-                                true);
                     }
                     // 无伤害、无击退
                     return InteractionResult.FAIL;
@@ -457,18 +454,14 @@ public class BingDruidRole extends NormalRole {
                 if (state.animal == DruidAnimalForm.CAT) {
                     // 距离 2 格内才能抓击
                     if (attacker.distanceToSqr(target) > CAT_ATTACK_RANGE * CAT_ATTACK_RANGE) {
-                        attacker.displayClientMessage(
-                                Component.translatable("message.b_js.druid.cat_too_far")
-                                        .withStyle(ChatFormatting.YELLOW),
-                                true);
                         return InteractionResult.FAIL;
                     }
                     if (now >= state.catAttackCooldownUntil) {
                         state.catAttackCooldownUntil = now + CAT_ATTACK_COOLDOWN_TICKS;
-                        // 击退：方向从攻击者指向目标（不扣血）
+                        // knockback 内部是减去传入向量，所以要传「目标→攻击者」方向（attacker - target）才把目标推离
                         target.knockback(CAT_KNOCKBACK_STRENGTH,
-                                target.getX() - attacker.getX(),
-                                target.getZ() - attacker.getZ());
+                                attacker.getX() - target.getX(),
+                                attacker.getZ() - target.getZ());
                         target.hurtMarked = true;
                         if (DruidSounds.CAT_LAOWU != null) {
                             world.playSound(
@@ -480,41 +473,64 @@ public class BingDruidRole extends NormalRole {
                                     1.0f
                             );
                         }
-                        attacker.displayClientMessage(
-                                Component.translatable("message.b_js.druid.cat_hit", target.getName())
-                                        .withStyle(ChatFormatting.GREEN),
-                                true);
-                    } else {
-                        long remainSec = (state.catAttackCooldownUntil - now + 19) / 20;
-                        attacker.displayClientMessage(
-                                Component.translatable("message.b_js.druid.cat_cooldown", remainSec)
-                                        .withStyle(ChatFormatting.YELLOW),
-                                true);
                     }
                     return InteractionResult.FAIL;
                 }
             }
+            // 祭生动物形态（除上面狗/猫的特殊左键外）不能攻击
+            if (state != null && state.active) {
+                return InteractionResult.FAIL;
+            }
+
+            // 森林之友的猫形态：空手左键只触发老吴音效（无击退、无伤害）
+            if (attacker.getMainHandItem().isEmpty()
+                    && ForestFriendState.getAnimal(attacker.getUUID()) == DruidAnimalForm.CAT) {
+                long now = world.getGameTime();
+                Long until = FOREST_CAT_SOUND_UNTIL.get(attacker.getUUID());
+                if (until == null || now >= until) {
+                    FOREST_CAT_SOUND_UNTIL.put(attacker.getUUID(), now + CAT_ATTACK_COOLDOWN_TICKS);
+                    world.playSound(
+                            null,
+                            entity.getX(), entity.getY(), entity.getZ(),
+                            DruidSounds.CAT_LAOWU,
+                            SoundSource.PLAYERS,
+                            1.0f,
+                            1.0f
+                    );
+                }
+                return InteractionResult.FAIL;
+            }
             return InteractionResult.PASS;
         });
 
-        // 5) 祭生期间动物形态受到伤害 → 直接结束技能
+        // 5) 祭生期间动物形态受到「致死伤害」→ 才打断技能
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-            if (entity instanceof ServerPlayer serverPlayer && amount > 0.0f) {
+            if (entity instanceof ServerPlayer serverPlayer && amount > 0.0f
+                    && amount >= serverPlayer.getHealth()) {
                 DruidState state = DruidState.peek(serverPlayer);
                 if (state != null && state.active) {
-                    boolean lethal = amount >= serverPlayer.getHealth();
-                    boolean weaponAttack = source.getEntity() instanceof Player attacker && isWeaponAttack(attacker);
-                    if (lethal || weaponAttack) {
-                        endJisheng(serverPlayer, state, "message.b_js.druid.jisheng.ended_hurt");
-                    }
+                    endJisheng(serverPlayer, state);
+                    return false; // 技能已打断，这次伤害不再结算到恢复本体的玩家身上
                 }
             }
             return true;
         });
 
+        // 5b) SRE 的枪/刀击杀走 GameUtils.killPlayer（不经过 ALLOW_DAMAGE）→ 祭生动物形态只打断技能，取消击杀
+        PlayerEliminationEvents.BEFORE_KILL.register(attempt -> {
+            if (attempt.victim() instanceof ServerPlayer victim) {
+                DruidState state = DruidState.peek(victim);
+                if (state != null && state.active) {
+                    endJisheng(victim, state);
+                    return null; // 取消这次击杀 → 本体不死
+                }
+            }
+            return attempt;
+        });
+
         // 6) 祭生期间禁止使用道具
         UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (!world.isClientSide() && isInJisheng(player)) {
+            if (isInJisheng(player)) {
                 return InteractionResultHolder.fail(player.getItemInHand(hand));
             }
             return InteractionResultHolder.pass(player.getItemInHand(hand));
@@ -522,10 +538,11 @@ public class BingDruidRole extends NormalRole {
 
         // 7) 祭生期间允许开关门，禁止其他方块交互
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (!world.isClientSide() && isInJisheng(player)) {
+            if (isInJisheng(player)) {
                 BlockPos pos = hitResult.getBlockPos();
                 Block block = world.getBlockState(pos).getBlock();
-                if (block instanceof DoorBlock || block instanceof TrapDoorBlock || block instanceof FenceGateBlock) {
+                if (block instanceof DoorBlock || block instanceof TrapDoorBlock || block instanceof FenceGateBlock
+                        || block instanceof DoorPartBlock) { // DoorPartBlock = SRE 的小门/车门等
                     return InteractionResult.PASS;
                 }
                 return InteractionResult.FAIL;

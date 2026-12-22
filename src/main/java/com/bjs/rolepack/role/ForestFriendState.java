@@ -83,7 +83,7 @@ public final class ForestFriendState {
         ACTIVE.put(target.getUUID(), new Entry(animal, end, firstCluck));
 
         applyInstantEffect(target, animal);
-        DruidMorphSyncS2CPacket.broadcast(target.server, target.getUUID(), animal);
+        DruidMorphSyncS2CPacket.broadcast(target.server, target.getUUID(), animal, false);
 
         Component animalName = Component.translatable(animal.translationKey());
         target.displayClientMessage(
@@ -193,7 +193,7 @@ public final class ForestFriendState {
             return;
         }
         for (Map.Entry<UUID, Entry> entry : ACTIVE.entrySet()) {
-            DruidMorphSyncS2CPacket.sendTo(receiver, entry.getKey(), entry.getValue().animal);
+            DruidMorphSyncS2CPacket.sendTo(receiver, entry.getKey(), entry.getValue().animal, false);
         }
     }
 
@@ -219,10 +219,10 @@ public final class ForestFriendState {
         }
         DruidState state = DruidState.peek(player);
         if (state != null && state.active && state.animal != null) {
-            DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), state.animal);
+            DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), state.animal, true);
             return;
         }
         DruidAnimalForm friendForm = getAnimal(player.getUUID());
-        DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), friendForm);
+        DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), friendForm, false);
     }
 }

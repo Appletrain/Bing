@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
  * Bing 客户端入口。
  * <p>
  * - 伊吹萃香：变大 / 变小技能使用 SRE 原生 RoleSkill（G = 变大，左 Shift + G = 变小）。
- * - 德鲁伊：注册动物形态同步与【森林之友】4 选 1 界面接收器。
+ * - 德鲁伊：注册动物形态同步与【森林之友】6 选 1 界面接收器。
  */
 public final class RolePackClient implements RoleClientBootstrap.Initializer {
 
@@ -22,7 +22,7 @@ public final class RolePackClient implements RoleClientBootstrap.Initializer {
         ClientPlayNetworking.registerGlobalReceiver(DruidMorphSyncS2CPacket.TYPE, (payload, context) ->
                 context.client().execute(() -> {
                     DruidAnimalForm form = DruidAnimalForm.byId(payload.animalId());
-                    DruidAnimalRenderState.set(payload.playerUuid(), form);
+                    DruidAnimalRenderState.set(payload.playerUuid(), form, payload.jisheng());
                 }));
 
         ClientPlayNetworking.registerGlobalReceiver(ForestFriendOpenScreenS2CPacket.TYPE, (payload, context) ->

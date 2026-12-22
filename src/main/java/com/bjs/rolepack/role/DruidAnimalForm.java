@@ -14,11 +14,13 @@ public enum DruidAnimalForm {
     CAT("cat", EntityType.CAT, 0.55D, true),
     CHICKEN("chicken", EntityType.CHICKEN, 0.52D, true),
     PIG("pig", EntityType.PIG, 0.72D, true),
-    COW("cow", EntityType.COW, 0.92D, false),
-    SHEEP("sheep", EntityType.SHEEP, 0.85D, false);
+    COW("cow", EntityType.COW, 0.92D, true),
+    SHEEP("sheep", EntityType.SHEEP, 0.85D, true);
 
-    public static final DruidAnimalForm[] JISHENG_POOL = values();
-    public static final DruidAnimalForm[] FRIEND_POOL = {PIG, DOG, CAT, CHICKEN};
+    /** 「祭生」随机池：狗 / 猫 / 鸡 / 猪（牛、羊只在森林之友里出现）。 */
+    public static final DruidAnimalForm[] JISHENG_POOL = {DOG, CAT, CHICKEN, PIG};
+    /** 【森林之友】六选一：猪 / 狗 / 猫 / 鸡 / 牛 / 羊。 */
+    public static final DruidAnimalForm[] FRIEND_POOL = {PIG, DOG, CAT, CHICKEN, COW, SHEEP};
 
     private final String id;
     private final EntityType<? extends Mob> entityType;
