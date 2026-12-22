@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#4CAF50"
+  },
+  "localization": {
+    "name_key": "role.b_js.druid.name",
+    "intro_key": "role.b_js.druid.intro",
+    "announcement_key": "announcement.sre.role.b_js.druid"
+  }
+}

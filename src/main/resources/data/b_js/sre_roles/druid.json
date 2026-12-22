@@ -1,0 +1,26 @@
+{
+  "faction": "starrailexpress:civilian",
+  "spawn": {
+    "min_players": 12,
+    "max_count": 1
+  },
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "b_js:druid_jisheng",
+      "cooldown_ticks": 1800,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "b_js:forest_friend",
+          "cost": 150
+        }
+      ]
+    }
+  }
+}
