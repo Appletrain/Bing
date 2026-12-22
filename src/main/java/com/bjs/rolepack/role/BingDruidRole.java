@@ -344,12 +344,17 @@ public class BingDruidRole extends NormalRole {
         return com.bjs.rolepack.client.DruidAnimalRenderState.get(player.getUUID());
     }
 
-    /** SRE 的武器口径：枪 / 刀 / 弓（以及 TrainWeapon 标记物品）。 */
+    private static final ResourceLocation FAKE_KNIFE_ID = ResourceLocation.fromNamespaceAndPath("noellesroles", "fake_knife");
+
+    /** SRE 的武器口径：枪 / 刀 / 弓（以及 TrainWeapon 标记物品，排除假刀道具）。 */
     private static boolean isWeaponAttack(Player attacker) {
         if (attacker == null) {
             return false;
         }
         ItemStack mainHand = attacker.getMainHandItem();
+        if (FAKE_KNIFE_ID.equals(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(mainHand.getItem()))) {
+            return false;
+        }
         return mainHand.is(SRE_WEAPON_GUNS)
                 || mainHand.is(SRE_WEAPON_KNIVES)
                 || mainHand.is(SRE_WEAPON_BOWS)
