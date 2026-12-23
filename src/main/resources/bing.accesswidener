@@ -1,0 +1,5 @@
+accessWidener v2 named
+
+# 动物替身渲染要完整拷贝玩家的步态动画状态（WalkAnimationState 的私有字段）。
+accessible field net/minecraft/world/entity/WalkAnimationState speedOld F
+accessible field net/minecraft/world/entity/WalkAnimationState position F

@@ -205,6 +205,7 @@ public class BingDruidRole extends NormalRole {
 
         // 同步模型到全部客户端
         DruidMorphSyncS2CPacket.broadcast(player.server, player.getUUID(), animal, true);
+        player.refreshDimensions();
     }
 
     private static PuppeteerBodyEntity spawnDecoy(ServerLevel level, ServerPlayer player, Vec3 pos) {

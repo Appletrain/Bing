@@ -84,6 +84,7 @@ public final class ForestFriendState {
 
         applyInstantEffect(target, animal);
         DruidMorphSyncS2CPacket.broadcast(target.server, target.getUUID(), animal, false);
+        target.refreshDimensions();
 
         Component animalName = Component.translatable(animal.translationKey());
         target.displayClientMessage(
@@ -220,9 +221,11 @@ public final class ForestFriendState {
         DruidState state = DruidState.peek(player);
         if (state != null && state.active && state.animal != null) {
             DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), state.animal, true);
-            return;
+        } else {
+            DruidAnimalForm friendForm = getAnimal(player.getUUID());
+            DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), friendForm, false);
         }
-        DruidAnimalForm friendForm = getAnimal(player.getUUID());
-        DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), friendForm, false);
+        // Entity 缓存了 EntityDimensions（bounding box 用缓存），形态变化后必须重算碰撞箱/眼高
+        player.refreshDimensions();
     }
 }

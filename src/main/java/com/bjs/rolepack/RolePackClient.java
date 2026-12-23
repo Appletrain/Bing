@@ -1,11 +1,13 @@
 package com.bjs.rolepack;
 
 import com.bjs.rolepack.client.DruidAnimalRenderState;
+import com.bjs.rolepack.client.DruidAnimalMorphRenderer;
 import com.bjs.rolepack.client.ForestFriendScreen;
 import com.bjs.rolepack.network.DruidMorphSyncS2CPacket;
 import com.bjs.rolepack.network.ForestFriendOpenScreenS2CPacket;
 import com.bjs.rolepack.role.DruidAnimalForm;
 import io.wifi.starrailexpress.api.registry.RoleClientBootstrap;
+import io.wifi.starrailexpress.event.client.OnRenderRoleName;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
@@ -19,10 +21,17 @@ public final class RolePackClient implements RoleClientBootstrap.Initializer {
 
     @Override
     public void onInitializeClient() {
+        // 动物形态渲染：SRE 的公开玩家渲染事件（返回 true 即取消原版 PlayerRenderer）
+        OnRenderRoleName.RENDER_MODEL.register(DruidAnimalMorphRenderer::draw);
+
         ClientPlayNetworking.registerGlobalReceiver(DruidMorphSyncS2CPacket.TYPE, (payload, context) ->
                 context.client().execute(() -> {
                     DruidAnimalForm form = DruidAnimalForm.byId(payload.animalId());
                     DruidAnimalRenderState.set(payload.playerUuid(), form, payload.jisheng());
+                    if (context.client().level != null) {
+                        var target = context.client().level.getPlayerByUUID(payload.playerUuid());
+                        if (target != null) target.refreshDimensions();
+                    }
                 }));
 
         ClientPlayNetworking.registerGlobalReceiver(ForestFriendOpenScreenS2CPacket.TYPE, (payload, context) ->
