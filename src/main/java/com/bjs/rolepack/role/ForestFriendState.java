@@ -1,6 +1,9 @@
 package com.bjs.rolepack.role;
 
 import com.bjs.rolepack.network.DruidMorphSyncS2CPacket;
+import com.habitrain.core.api.EffectOwnershipApi;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -32,10 +35,14 @@ public final class ForestFriendState {
     /** 持续时间：90 秒 = 1800 ticks */
     public static final int DURATION_TICKS = 90 * 20;
 
+    private static final String SOURCE = "b_js:forest_friend";
+
     private static final class Entry {
         final DruidAnimalForm animal;
         long endGameTime;
         long nextCluckGameTime;
+        MobEffectInstance applied;
+        long appliedUntil;
 
         Entry(DruidAnimalForm animal, long endGameTime, long nextCluckGameTime) {
             this.animal = animal;
@@ -80,9 +87,10 @@ public final class ForestFriendState {
         long now = target.level().getGameTime();
         long end = now + DURATION_TICKS;
         long firstCluck = now + 80 + target.getRandom().nextInt(80);
-        ACTIVE.put(target.getUUID(), new Entry(animal, end, firstCluck));
+        Entry entry = new Entry(animal, end, firstCluck);
+        ACTIVE.put(target.getUUID(), entry);
 
-        applyInstantEffect(target, animal);
+        maintainEffect(target, entry, now);
         DruidMorphSyncS2CPacket.broadcast(target.server, target.getUUID(), animal, false);
         target.refreshDimensions();
 
@@ -111,38 +119,30 @@ public final class ForestFriendState {
             Entry entry = mapEntry.getValue();
             ServerPlayer player = server.getPlayerList().getPlayer(uuid);
             if (player == null) {
+                if (entry.applied != null) {
+                    EffectOwnershipApi.release(uuid, entry.applied.getEffect(), SOURCE);
+                }
                 it.remove();
                 continue;
             }
             // 死亡 / 离场即清除（避免死后仍保持动物模型）
             if (!PlayerParticipation.isActive(player)) {
                 it.remove();
-                clearPlayerEffects(player, entry.animal);
+                clearPlayerEffects(player, entry);
                 syncEffectiveMorph(server, player);
                 continue;
             }
             long now = player.level().getGameTime();
             if (now >= entry.endGameTime) {
                 it.remove();
-                clearPlayerEffects(player, entry.animal);
+                clearPlayerEffects(player, entry);
                 syncEffectiveMorph(server, player);
                 continue;
             }
 
             // 持续维护动物效果
             switch (entry.animal) {
-                case DOG -> {
-                    MobEffectInstance speed = player.getEffect(MobEffects.MOVEMENT_SPEED);
-                    if (speed == null || speed.getDuration() <= 40) {
-                        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 0, true, false, true));
-                    }
-                }
-                case CAT -> {
-                    MobEffectInstance jump = player.getEffect(MobEffects.JUMP);
-                    if (jump == null || jump.getDuration() <= 40) {
-                        player.addEffect(new MobEffectInstance(MobEffects.JUMP, 100, 0, true, false, true));
-                    }
-                }
+                case DOG, CAT -> maintainEffect(player, entry, now);
                 case CHICKEN -> {
                     if (now >= entry.nextCluckGameTime) {
                         player.level().playSound(
@@ -167,7 +167,7 @@ public final class ForestFriendState {
         }
         Entry removed = ACTIVE.remove(player.getUUID());
         if (removed != null) {
-            clearPlayerEffects(player, removed.animal);
+            clearPlayerEffects(player, removed);
             syncEffectiveMorph(player.server, player);
         }
     }
@@ -183,8 +183,10 @@ public final class ForestFriendState {
         for (Map.Entry<UUID, Entry> entry : snapshot) {
             ServerPlayer player = server != null ? server.getPlayerList().getPlayer(entry.getKey()) : null;
             if (player != null) {
-                clearPlayerEffects(player, entry.getValue().animal);
+                clearPlayerEffects(player, entry.getValue());
                 syncEffectiveMorph(server, player);
+            } else if (entry.getValue().applied != null) {
+                EffectOwnershipApi.release(entry.getKey(), entry.getValue().applied.getEffect(), SOURCE);
             }
         }
     }
@@ -198,19 +200,42 @@ public final class ForestFriendState {
         }
     }
 
-    private static void applyInstantEffect(ServerPlayer player, DruidAnimalForm animal) {
-        switch (animal) {
-            case DOG -> player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 0, true, false, true));
-            case CAT -> player.addEffect(new MobEffectInstance(MobEffects.JUMP, 100, 0, true, false, true));
-            default -> {}
+    private static void maintainEffect(ServerPlayer player, Entry entry, long now) {
+        Holder<MobEffect> type = switch (entry.animal) {
+            case DOG -> MobEffects.MOVEMENT_SPEED;
+            case CAT -> MobEffects.JUMP;
+            default -> null;
+        };
+        if (type == null) return;
+        MobEffectInstance current = player.getEffect(type);
+        if (entry.applied != null && !owns(entry, current, now)) {
+            EffectOwnershipApi.release(player.getUUID(), type, SOURCE);
+            entry.applied = null;
+        }
+        // 等外部效果自然结束，避免刷新时合并进他人的实例。
+        if (current != null && (entry.applied == null || current.getDuration() > 40)) return;
+        int duration = (int) Math.min(100L, entry.endGameTime - now);
+        if (current != null && current.getDuration() >= duration) return;
+        if (player.addEffect(new MobEffectInstance(type, duration, 0, true, false, true))) {
+            entry.applied = player.getEffect(type);
+            entry.appliedUntil = now + duration;
+            EffectOwnershipApi.claim(player, type, SOURCE);
         }
     }
 
-    private static void clearPlayerEffects(ServerPlayer player, DruidAnimalForm animal) {
-        switch (animal) {
-            case DOG -> player.removeEffect(MobEffects.MOVEMENT_SPEED);
-            case CAT -> player.removeEffect(MobEffects.JUMP);
-            default -> {}
+    private static boolean owns(Entry entry, MobEffectInstance current, long now) {
+        // 原版可原地更新同级效果，须同时检查实例、强度、标志与到期时间。
+        return current != null && current == entry.applied && current.getAmplifier() == 0
+                && current.isAmbient() && !current.isVisible() && current.showIcon()
+                && !current.isInfiniteDuration() && now + current.getDuration() <= entry.appliedUntil + 1;
+    }
+
+    private static void clearPlayerEffects(ServerPlayer player, Entry entry) {
+        if (entry.applied == null) return;
+        Holder<MobEffect> type = entry.applied.getEffect();
+        if (EffectOwnershipApi.releaseIfClaimed(player.getUUID(), type, SOURCE)
+                && owns(entry, player.getEffect(type), player.level().getGameTime())) {
+            player.removeEffect(type);
         }
     }
 
