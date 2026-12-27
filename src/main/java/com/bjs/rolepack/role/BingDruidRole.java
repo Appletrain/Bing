@@ -115,6 +115,9 @@ public class BingDruidRole extends NormalRole {
     private static final Map<UUID, UUID> DECOY_OWNERS = new ConcurrentHashMap<>();
     /** 森林之友猫形态：空手左键老吴音效的冷却到期时间（gameTime）。 */
     private static final Map<UUID, Long> FOREST_CAT_SOUND_UNTIL = new ConcurrentHashMap<>();
+    /** 「老吴内个」音效的专属冷却：播过之后 5 秒内不再随机到它（改播老吴）。 */
+    private static final long CAT_NEIGE_COOLDOWN_TICKS = 5 * 20;
+    private static final Map<UUID, Long> CAT_NEIGE_READY_AT = new ConcurrentHashMap<>();
     private static boolean eventsRegistered;
 
     public BingDruidRole(ResourceLocation id,
@@ -362,6 +365,24 @@ public class BingDruidRole extends NormalRole {
                 || mainHand.getItem() instanceof SREItemProperties.TrainWeapon;
     }
 
+    /**
+     * 猫音效：每次有效攻击必出声。若「老吴内个」不在 5 秒专属冷却内 → 50% 播它并开始 5 秒冷却；
+     * 否则（骰子没中 / 还在冷却）播老的「老吴」。
+     */
+    private static void playCatSound(Level level, ServerPlayer attacker, double x, double y, double z) {
+        if (DruidSounds.CAT_LAOWU == null) {
+            return;
+        }
+        long now = level.getGameTime();
+        boolean neigeReady = now >= CAT_NEIGE_READY_AT.getOrDefault(attacker.getUUID(), 0L);
+        if (neigeReady && DruidSounds.CAT_LAOWU_NEIGE != null && level.getRandom().nextBoolean()) {
+            CAT_NEIGE_READY_AT.put(attacker.getUUID(), now + CAT_NEIGE_COOLDOWN_TICKS);
+            level.playSound(null, x, y, z, DruidSounds.CAT_LAOWU_NEIGE, SoundSource.PLAYERS, 1.0f, 1.0f);
+        } else {
+            level.playSound(null, x, y, z, DruidSounds.CAT_LAOWU, SoundSource.PLAYERS, 1.0f, 1.0f);
+        }
+    }
+
     public static boolean isInJisheng(Player player) {
         if (player == null) {
             return false;
@@ -469,16 +490,7 @@ public class BingDruidRole extends NormalRole {
                                 attacker.getX() - target.getX(),
                                 attacker.getZ() - target.getZ());
                         target.hurtMarked = true;
-                        if (DruidSounds.CAT_LAOWU != null) {
-                            world.playSound(
-                                    null,
-                                    target.getX(), target.getY(), target.getZ(),
-                                    DruidSounds.CAT_LAOWU,
-                                    SoundSource.PLAYERS,
-                                    1.0f,
-                                    1.0f
-                            );
-                        }
+                        playCatSound(world, attacker, target.getX(), target.getY(), target.getZ());
                     }
                     return InteractionResult.FAIL;
                 }
@@ -495,14 +507,7 @@ public class BingDruidRole extends NormalRole {
                 Long until = FOREST_CAT_SOUND_UNTIL.get(attacker.getUUID());
                 if (until == null || now >= until) {
                     FOREST_CAT_SOUND_UNTIL.put(attacker.getUUID(), now + CAT_ATTACK_COOLDOWN_TICKS);
-                    world.playSound(
-                            null,
-                            entity.getX(), entity.getY(), entity.getZ(),
-                            DruidSounds.CAT_LAOWU,
-                            SoundSource.PLAYERS,
-                            1.0f,
-                            1.0f
-                    );
+                    playCatSound(world, attacker, entity.getX(), entity.getY(), entity.getZ());
                 }
                 return InteractionResult.FAIL;
             }

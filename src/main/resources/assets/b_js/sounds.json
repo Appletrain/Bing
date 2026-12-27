@@ -4,5 +4,14 @@
     "sounds": [
       "b_js:cat_laowu"
     ]
+  },
+  "cat_laowu_neige": {
+    "subtitle": "subtitle.b_js.cat_laowu",
+    "sounds": [
+      {
+        "name": "b_js:cat_laowu_neige",
+        "volume": 0.75
+      }
+    ]
   }
 }

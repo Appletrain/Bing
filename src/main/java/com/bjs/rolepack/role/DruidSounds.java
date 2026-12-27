@@ -13,8 +13,11 @@ public final class DruidSounds {
 
     public static final ResourceLocation CAT_LAOWU_ID =
             ResourceLocation.fromNamespaceAndPath(RolePackMod.MOD_ID, "cat_laowu");
+    public static final ResourceLocation CAT_LAOWU_NEIGE_ID =
+            ResourceLocation.fromNamespaceAndPath(RolePackMod.MOD_ID, "cat_laowu_neige");
 
     public static SoundEvent CAT_LAOWU;
+    public static SoundEvent CAT_LAOWU_NEIGE;
 
     private DruidSounds() {}
 
@@ -24,6 +27,13 @@ public final class DruidSounds {
                     BuiltInRegistries.SOUND_EVENT,
                     CAT_LAOWU_ID,
                     SoundEvent.createVariableRangeEvent(CAT_LAOWU_ID)
+            );
+        }
+        if (CAT_LAOWU_NEIGE == null) {
+            CAT_LAOWU_NEIGE = Registry.register(
+                    BuiltInRegistries.SOUND_EVENT,
+                    CAT_LAOWU_NEIGE_ID,
+                    SoundEvent.createVariableRangeEvent(CAT_LAOWU_NEIGE_ID)
             );
         }
     }
