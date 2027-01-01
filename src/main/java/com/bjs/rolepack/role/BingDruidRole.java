@@ -12,7 +12,10 @@ import io.wifi.starrailexpress.content.item.api.SREItemProperties;
 import io.wifi.starrailexpress.contract.client.PlayerDimensionsAndRenderApi;
 import io.wifi.starrailexpress.contract.combat.PlayerEliminationEvents;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
+import io.wifi.starrailexpress.event.EarlyKillPlayer;
 import io.wifi.starrailexpress.event.OnGameEnd;
+import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -102,8 +105,8 @@ public class BingDruidRole extends NormalRole {
     private static final int DOG_SLOW_TICKS = 3 * 20;
     /** 狗左键攻击冷却：15 秒 = 300 ticks */
     private static final int DOG_ATTACK_COOLDOWN_TICKS = 15 * 20;
-    /** 猫左键抓击冷却：0.8 秒 = 16 ticks */
-    private static final int CAT_ATTACK_COOLDOWN_TICKS = 16;
+    /** 猫左键抓击冷却：2 秒 = 40 ticks */
+    private static final int CAT_ATTACK_COOLDOWN_TICKS = 40;
     /** 猫左键抓击距离：2 格 */
     private static final double CAT_ATTACK_RANGE = 2.0D;
     /** 猫左键击退强度（原版疾跑击退约 0.4） */
@@ -115,9 +118,17 @@ public class BingDruidRole extends NormalRole {
     private static final Map<UUID, UUID> DECOY_OWNERS = new ConcurrentHashMap<>();
     /** 森林之友猫形态：空手左键老吴音效的冷却到期时间（gameTime）。 */
     private static final Map<UUID, Long> FOREST_CAT_SOUND_UNTIL = new ConcurrentHashMap<>();
+    /** 森林之友猫形态：空手左键老吴音效的节流冷却（0.8 秒 = 16 ticks；该形态没有击退） */
+    private static final int FOREST_CAT_SOUND_COOLDOWN_TICKS = 16;
     /** 「老吴内个」音效的专属冷却：播过之后 5 秒内不再随机到它（改播老吴）。 */
     private static final long CAT_NEIGE_COOLDOWN_TICKS = 5 * 20;
     private static final Map<UUID, Long> CAT_NEIGE_READY_AT = new ConcurrentHashMap<>();
+    /** 猫击退致死的归因窗口：120 ticks（6 秒） */
+    private static final int CAT_KNOCKBACK_CREDIT_TICKS = 120;
+    /** 受害者 UUID → 最近一次被祭生猫击退的德鲁伊与到期 gameTime（供 SRE 小脑归因） */
+    private static final Map<UUID, CatKnockbackCredit> CAT_KNOCKBACK_CREDITS = new ConcurrentHashMap<>();
+    private record CatKnockbackCredit(UUID attacker, long expiresAtGameTime) {
+    }
     private static boolean eventsRegistered;
 
     public BingDruidRole(ResourceLocation id,
@@ -308,6 +319,7 @@ public class BingDruidRole extends NormalRole {
         if (player == null) {
             return;
         }
+        clearCatKnockbackCredits(player.getUUID());
         DruidState state = DruidState.peek(player);
         if (state != null) {
             if (state.active) {
@@ -315,6 +327,11 @@ public class BingDruidRole extends NormalRole {
             }
             state.release(player);
         }
+    }
+
+    private static void clearCatKnockbackCredits(UUID playerId) {
+        CAT_KNOCKBACK_CREDITS.entrySet().removeIf(entry ->
+                entry.getKey().equals(playerId) || entry.getValue().attacker().equals(playerId));
     }
 
     private static void removeDecoy(MinecraftServer server, UUID decoyUuid) {
@@ -490,6 +507,9 @@ public class BingDruidRole extends NormalRole {
                                 attacker.getX() - target.getX(),
                                 attacker.getZ() - target.getZ());
                         target.hurtMarked = true;
+                        // 记录猫击退归因：受害者因掉虚空/出界/掉出火车死亡时算到德鲁伊头上（SRE 小脑判定）
+                        CAT_KNOCKBACK_CREDITS.put(target.getUUID(),
+                                new CatKnockbackCredit(attacker.getUUID(), now + CAT_KNOCKBACK_CREDIT_TICKS));
                         playCatSound(world, attacker, target.getX(), target.getY(), target.getZ());
                     }
                     return InteractionResult.FAIL;
@@ -506,7 +526,7 @@ public class BingDruidRole extends NormalRole {
                 long now = world.getGameTime();
                 Long until = FOREST_CAT_SOUND_UNTIL.get(attacker.getUUID());
                 if (until == null || now >= until) {
-                    FOREST_CAT_SOUND_UNTIL.put(attacker.getUUID(), now + CAT_ATTACK_COOLDOWN_TICKS);
+                    FOREST_CAT_SOUND_UNTIL.put(attacker.getUUID(), now + FOREST_CAT_SOUND_COOLDOWN_TICKS);
                     playCatSound(world, attacker, entity.getX(), entity.getY(), entity.getZ());
                 }
                 return InteractionResult.FAIL;
@@ -527,16 +547,57 @@ public class BingDruidRole extends NormalRole {
             return true;
         });
 
-        // 5b) SRE 的枪/刀击杀走 GameUtils.killPlayer（不经过 ALLOW_DAMAGE）→ 祭生动物形态只打断技能，取消击杀
+        // 5b) SRE 的枪/刀击杀走 GameUtils.killPlayer（不经过 ALLOW_DAMAGE）→ 祭生动物形态只打断技能，取消击杀；
+        //     但小脑处死（shot_innocent）无视祭生保护：结束祭生后照常结算，德鲁伊会被处死
         PlayerEliminationEvents.BEFORE_KILL.register(attempt -> {
             if (attempt.victim() instanceof ServerPlayer victim) {
                 DruidState state = DruidState.peek(victim);
                 if (state != null && state.active) {
+                    boolean xiaonaoPunishment = GameConstants.DeathReasons.SHOT_INNOCENT.equals(attempt.reason());
                     endJisheng(victim, state);
-                    return null; // 取消这次击杀 → 本体不死
+                    return xiaonaoPunishment ? attempt : null;
                 }
             }
             return attempt;
+        });
+
+        // 5c) 猫击退导致的掉虚空/出界/掉出火车死亡 → 把击杀归因给德鲁伊（与 SRE 皮革猪/噪音制造者同一入口），
+        //     双方都是好人时 SRE 会走小脑误杀判定
+        EarlyKillPlayer.FIND_KILLER_EVENT.register((victim, originalKiller, deathReason, forceDeath) -> {
+            if (forceDeath || originalKiller != null) {
+                return null;
+            }
+            if (!(victim instanceof ServerPlayer serverVictim)) {
+                return null;
+            }
+            if (!GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(deathReason)) {
+                return null;
+            }
+            CatKnockbackCredit credit = CAT_KNOCKBACK_CREDITS.get(serverVictim.getUUID());
+            if (credit == null) {
+                return null;
+            }
+            ServerLevel level = serverVictim.serverLevel();
+            long now = level.getGameTime();
+            if (now > credit.expiresAtGameTime()) {
+                CAT_KNOCKBACK_CREDITS.remove(serverVictim.getUUID(), credit);
+                return null;
+            }
+            SREGameWorldComponent world = SREGameWorldComponent.KEY.getNullable(level);
+            if (world == null || !world.isRunning()) {
+                return null;
+            }
+            if (!world.isInnocent(serverVictim)) {
+                CAT_KNOCKBACK_CREDITS.remove(serverVictim.getUUID(), credit);
+                return null;
+            }
+            ServerPlayer attacker = level.getServer().getPlayerList().getPlayer(credit.attacker());
+            if (attacker == null || attacker.level() != level || !isDruid(attacker)
+                    || !GameUtils.isPlayerAliveAndSurvival(attacker)) {
+                return null;
+            }
+            CAT_KNOCKBACK_CREDITS.remove(serverVictim.getUUID(), credit);
+            return attacker;
         });
 
         // 6) 祭生期间禁止使用道具
@@ -577,6 +638,7 @@ public class BingDruidRole extends NormalRole {
             }
             ForestFriendState.clearAll(level.getServer());
             DECOY_OWNERS.clear();
+            CAT_KNOCKBACK_CREDITS.clear();
         });
     }
 }
