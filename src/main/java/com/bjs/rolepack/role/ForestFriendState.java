@@ -91,8 +91,8 @@ public final class ForestFriendState {
         ACTIVE.put(target.getUUID(), entry);
 
         maintainEffect(target, entry, now);
-        DruidMorphSyncS2CPacket.broadcast(target.server, target.getUUID(), animal, false);
-        target.refreshDimensions();
+        // 目标可能正在祭生：按有效形态同步（祭生中保持祭生来源，森林之友待祭生结束后生效）
+        syncEffectiveMorph(target.server, target);
 
         Component animalName = Component.translatable(animal.translationKey());
         target.displayClientMessage(
@@ -196,7 +196,15 @@ public final class ForestFriendState {
             return;
         }
         for (Map.Entry<UUID, Entry> entry : ACTIVE.entrySet()) {
-            DruidMorphSyncS2CPacket.sendTo(receiver, entry.getKey(), entry.getValue().animal, false);
+            ServerPlayer target = receiver.server == null ? null
+                    : receiver.server.getPlayerList().getPlayer(entry.getKey());
+            DruidState state = target == null ? null : DruidState.peek(target);
+            if (state != null && state.active && state.animal != null) {
+                DruidMorphSyncS2CPacket.sendTo(receiver, entry.getKey(), state.animal, DruidMorphSource.JISHENG);
+            } else {
+                DruidMorphSyncS2CPacket.sendTo(receiver, entry.getKey(), entry.getValue().animal,
+                        DruidMorphSource.FOREST_FRIEND);
+            }
         }
     }
 
@@ -245,10 +253,10 @@ public final class ForestFriendState {
         }
         DruidState state = DruidState.peek(player);
         if (state != null && state.active && state.animal != null) {
-            DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), state.animal, true);
+            DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), state.animal, DruidMorphSource.JISHENG);
         } else {
             DruidAnimalForm friendForm = getAnimal(player.getUUID());
-            DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), friendForm, false);
+            DruidMorphSyncS2CPacket.broadcast(server, player.getUUID(), friendForm, DruidMorphSource.FOREST_FRIEND);
         }
         // Entity 缓存了 EntityDimensions（bounding box 用缓存），形态变化后必须重算碰撞箱/眼高
         player.refreshDimensions();

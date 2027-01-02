@@ -27,7 +27,7 @@ public final class RolePackClient implements RoleClientBootstrap.Initializer {
         ClientPlayNetworking.registerGlobalReceiver(DruidMorphSyncS2CPacket.TYPE, (payload, context) ->
                 context.client().execute(() -> {
                     DruidAnimalForm form = DruidAnimalForm.byId(payload.animalId());
-                    DruidAnimalRenderState.set(payload.playerUuid(), form, payload.jisheng());
+                    DruidAnimalRenderState.set(payload.playerUuid(), form, payload.source());
                     if (context.client().level != null) {
                         var target = context.client().level.getPlayerByUUID(payload.playerUuid());
                         if (target != null) target.refreshDimensions();

@@ -2,6 +2,7 @@ package com.bjs.rolepack.network;
 
 import com.bjs.rolepack.RolePackMod;
 import com.bjs.rolepack.role.DruidAnimalForm;
+import com.bjs.rolepack.role.DruidMorphSource;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -13,12 +14,14 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
+import java.util.Objects;
 
 /**
  * S2C：同步玩家当前的动物模型形态（空字符串表示恢复玩家本体模型），
- * 并标记该形态是否来自「祭生」（祭生形态才禁用道具，森林之友不禁用）。
+ * 并明确标记来源是「祭生」技能还是【森林之友】道具效果。
  */
-public record DruidMorphSyncS2CPacket(UUID playerUuid, String animalId, boolean jisheng) implements CustomPacketPayload {
+public record DruidMorphSyncS2CPacket(UUID playerUuid, String animalId, DruidMorphSource source)
+        implements CustomPacketPayload {
 
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(RolePackMod.MOD_ID, "druid_morph_sync");
@@ -30,9 +33,10 @@ public record DruidMorphSyncS2CPacket(UUID playerUuid, String animalId, boolean 
                     (buf, packet) -> {
                         buf.writeUUID(packet.playerUuid);
                         buf.writeUtf(packet.animalId == null ? "" : packet.animalId, 32);
-                        buf.writeBoolean(packet.jisheng);
+                        buf.writeEnum(packet.source);
                     },
-                    buf -> new DruidMorphSyncS2CPacket(buf.readUUID(), buf.readUtf(32), buf.readBoolean())
+                    buf -> new DruidMorphSyncS2CPacket(buf.readUUID(), buf.readUtf(32),
+                            buf.readEnum(DruidMorphSource.class))
             );
 
     @Override
@@ -45,21 +49,23 @@ public record DruidMorphSyncS2CPacket(UUID playerUuid, String animalId, boolean 
     }
 
     public static void sendTo(ServerPlayer receiver, UUID targetUuid, @Nullable DruidAnimalForm form,
-                              boolean jisheng) {
+                              DruidMorphSource source) {
         if (receiver == null || targetUuid == null) {
             return;
         }
         String id = form == null ? "" : form.id();
-        ServerPlayNetworking.send(receiver, new DruidMorphSyncS2CPacket(targetUuid, id, jisheng));
+        ServerPlayNetworking.send(receiver,
+                new DruidMorphSyncS2CPacket(targetUuid, id, Objects.requireNonNull(source, "source")));
     }
 
     public static void broadcast(MinecraftServer server, UUID targetUuid, @Nullable DruidAnimalForm form,
-                                 boolean jisheng) {
+                                 DruidMorphSource source) {
         if (server == null || targetUuid == null) {
             return;
         }
         String id = form == null ? "" : form.id();
-        DruidMorphSyncS2CPacket packet = new DruidMorphSyncS2CPacket(targetUuid, id, jisheng);
+        DruidMorphSyncS2CPacket packet =
+                new DruidMorphSyncS2CPacket(targetUuid, id, Objects.requireNonNull(source, "source"));
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(viewer, packet);
         }

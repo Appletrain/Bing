@@ -218,7 +218,7 @@ public class BingDruidRole extends NormalRole {
         }
 
         // 同步模型到全部客户端
-        DruidMorphSyncS2CPacket.broadcast(player.server, player.getUUID(), animal, true);
+        DruidMorphSyncS2CPacket.broadcast(player.server, player.getUUID(), animal, DruidMorphSource.JISHENG);
         player.refreshDimensions();
     }
 
@@ -352,7 +352,8 @@ public class BingDruidRole extends NormalRole {
     }
 
     /**
-     * 当前玩家的动物形态（用于碰撞箱/眼高）：服务端读 DruidState，客户端读同步缓存。
+     * 「祭生」动物形态：服务端读 DruidState，客户端只认同步来源为祭生的形态（getJishengForm）。
+     * DIMENSIONS 中祭生使用动物碰撞箱与动物眼高；森林之友另由 activeForestFriendForm() 只调整眼高。
      */
     public static DruidAnimalForm activeAnimalForm(Player player) {
         if (player == null) {
@@ -362,7 +363,27 @@ public class BingDruidRole extends NormalRole {
             DruidState state = DruidState.peek(serverPlayer);
             return state != null && state.active ? state.animal : null;
         }
-        return com.bjs.rolepack.client.DruidAnimalRenderState.get(player.getUUID());
+        return com.bjs.rolepack.client.DruidAnimalRenderState.getJishengForm(player.getUUID());
+    }
+
+    /** 当前玩家的【森林之友】形态（仅用于降低眼高，不改碰撞箱宽高）。 */
+    public static DruidAnimalForm activeForestFriendForm(Player player) {
+        if (player == null) {
+            return null;
+        }
+        if (player instanceof ServerPlayer) {
+            return ForestFriendState.getAnimal(player.getUUID());
+        }
+        return com.bjs.rolepack.client.DruidAnimalRenderState.getForestFriendForm(player.getUUID());
+    }
+
+    /** 动物形态统一眼高计算（祭生与森林之友共用）：1.62 × eyeScale，牛/羊额外抬高 0.15。 */
+    private static float animalEyeHeight(net.minecraft.world.entity.EntityDimensions current, DruidAnimalForm form) {
+        float eye = current.eyeHeight() * (float) form.eyeScale();
+        if (form == DruidAnimalForm.COW || form == DruidAnimalForm.SHEEP) {
+            eye += 0.15F;
+        }
+        return eye;
     }
 
     private static final ResourceLocation FAKE_KNIFE_ID = ResourceLocation.fromNamespaceAndPath("noellesroles", "fake_knife");
@@ -433,17 +454,19 @@ public class BingDruidRole extends NormalRole {
         }
         eventsRegistered = true;
 
-        // 0) 动物形态：碰撞箱 = 动物尺寸；第一人称眼高用旧的 1.62×eyeScale（在动物头顶上方，能看到自己）
+        // 0) 动物形态：
+        // - 祭生：碰撞箱 = 动物尺寸，眼高 = 1.62×eyeScale（牛/羊 +0.15）
+        // - 森林之友：碰撞箱保持原版人形（current 的宽高不变），只把眼高改为与祭生一致
         PlayerDimensionsAndRenderApi.DIMENSIONS.register((player, pose, current) -> {
-            DruidAnimalForm form = activeAnimalForm(player);
-            if (form == null) {
-                return current;
+            DruidAnimalForm jishengForm = activeAnimalForm(player);
+            if (jishengForm != null) {
+                return jishengForm.entityType().getDimensions().withEyeHeight(animalEyeHeight(current, jishengForm));
             }
-            float eye = current.eyeHeight() * (float) form.eyeScale();
-            if (form == DruidAnimalForm.COW || form == DruidAnimalForm.SHEEP) {
-                eye += 0.15F; // 牛/羊体型大，视角再抬高 0.15 格
+            DruidAnimalForm friendForm = activeForestFriendForm(player);
+            if (friendForm != null) {
+                return current.withEyeHeight(animalEyeHeight(current, friendForm));
             }
-            return form.entityType().getDimensions().withEyeHeight(eye);
+            return current;
         });
 
         // 1) 每 tick 驱动【森林之友】效果
